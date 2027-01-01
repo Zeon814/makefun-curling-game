@@ -8,10 +8,11 @@
 
 ## Features
 
-- Full top-down pebbled-ice curling sheet with house rings (12-ft, 8-ft, 4-ft, button), hog/tee/back lines, Free Guard Zone rule, and timber rink rails
-- Speed-dependent curling physics (in-turn & out-turn curl), active sweeping that melts frost to extend glide and straighten the line, and elastic stone-to-stone collisions (draws, guards, freezes, hit-and-roll take-outs)
-- Authentic end-by-end curling club scoreboard with hammer ownership, remaining stone racks, live shot-rock counter, and extra-end tiebreakers
-- Tactical AI skip opponent plus 2-player local pass-and-play mode, playable with mouse and keyboard, with procedural Web Audio effects and zero external network requests
+- Full top-down pebbled-ice curling sheet with glass-glazed house rings (12-ft, 8-ft, 4-ft, button), hog/tee/back lines, Free Guard Zone rule, and walnut-and-brass rink rails
+- Live aiming guide with natural vs. swept curl trajectories, predicted collision deflection vectors, unmistakable in-turn/out-turn curl indicators, and quick-select Shot Presets (**Draw**, **Guard**, **Takeout**, **Freeze**)
+- Speed-dependent curling physics, organic melted-ice sweep trails with animated brooms, speckled granite stones with rotating handles and shot-rock rank badges, and granite collision shockwave/impact effects
+- Authentic end-by-end curling club scoreboard with hammer ownership, remaining stone racks, rich end-of-end summary breakdown, first-visit How-to-Play guide, and extra-end tiebreakers
+- Tactical AI skip with **Club** & **Pro** difficulty levels plus 2-player local pass-and-play mode, playable with mouse and keyboard, with procedural Web Audio effects and zero external network requests
 
 ## Run it
 

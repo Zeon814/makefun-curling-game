@@ -73,13 +73,46 @@ export const TEAMS = {
 };
 
 export const WEIGHT_ZONES = [
-  { max: 0.22, label: 'GUARD' },
-  { max: 0.36, label: 'TOP HOUSE' },
-  { max: 0.50, label: 'TEE DRAW' },
-  { max: 0.64, label: 'BACK HOUSE' },
-  { max: 0.82, label: 'TAKE-OUT' },
+  { max: 0.20, label: 'GUARD' },
+  { max: 0.32, label: 'TOP HOUSE' },
+  { max: 0.42, label: 'TEE DRAW' },
+  { max: 0.52, label: 'BACK HOUSE' },
+  { max: 0.84, label: 'TAKE-OUT' },
   { max: 1.01, label: 'PEEL' },
 ];
+
+export const SHOT_PRESETS = [
+  { id: 'draw', label: 'DRAW', key: '1', hint: 'Button draw' },
+  { id: 'guard', label: 'GUARD', key: '2', hint: 'Center guard' },
+  { id: 'takeout', label: 'TAKEOUT', key: '3', hint: 'Clear threat' },
+  { id: 'freeze', label: 'FREEZE', key: '4', hint: 'Park in front' },
+];
+
+export const AI_DIFFICULTIES = {
+  club: {
+    id: 'club',
+    label: 'CLUB',
+    jitterAngle: 0.012,
+    jitterSpeed: 20,
+    sweepMargin: 22,
+    useFreeze: false,
+    compareTurnsOnHit: false,
+  },
+  pro: {
+    id: 'pro',
+    label: 'PRO',
+    jitterAngle: 0.0038,
+    jitterSpeed: 7,
+    sweepMargin: 10,
+    useFreeze: true,
+    compareTurnsOnHit: true,
+  },
+};
+
+export function pixelsToFeet(px) {
+  // 12-foot ring has a 6-foot radius from the button center.
+  return px * (6 / SHEET.houseR12);
+}
 
 export function describeWeightZone(weightNorm) {
   for (const zone of WEIGHT_ZONES) {

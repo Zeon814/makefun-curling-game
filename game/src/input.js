@@ -17,6 +17,11 @@ export class InputController {
     this._bindEvents();
   }
 
+  releaseControls() {
+    this.keys.clear();
+    this.draggingAim = this.draggingWeight = this.pointerSweeping = false;
+  }
+
   isSweepHeld() {
     return this.pointerSweeping || this.keys.has('Space');
   }
@@ -58,18 +63,37 @@ export class InputController {
   _weightFromPointer(event) {
     const rect = this.weightBar.getBoundingClientRect();
     const norm = (event.clientX - rect.left) / rect.width;
-    this.callbacks.setWeight(Math.max(0.2, Math.min(1, norm)));
+    this.callbacks.setWeight(Math.max(0.1, Math.min(1, norm)));
   }
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
       this.callbacks.onUserInteract();
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (['Enter', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
-      this.keys.add(e.code);
 
       if (e.repeat) return;
+      if (e.code === 'Escape') {
+        if (this.callbacks.closeHowTo) this.callbacks.closeHowTo();
+        return;
+      }
+      if (e.code === 'KeyH') {
+        if (this.callbacks.toggleHowTo) this.callbacks.toggleHowTo();
+        return;
+      }
+      if (this.callbacks.isModalOpen && this.callbacks.isModalOpen()) {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          if (this.callbacks.closeHowTo) this.callbacks.closeHowTo();
+        }
+        return;
+      }
+      this.keys.add(e.code);
+      if (e.code === 'Digit1') this.callbacks.applyPreset && this.callbacks.applyPreset('draw');
+      if (e.code === 'Digit2') this.callbacks.applyPreset && this.callbacks.applyPreset('guard');
+      if (e.code === 'Digit3') this.callbacks.applyPreset && this.callbacks.applyPreset('takeout');
+      if (e.code === 'Digit4') this.callbacks.applyPreset && this.callbacks.applyPreset('freeze');
       if (e.code === 'KeyQ') this.callbacks.setSpin(-1);
       if (e.code === 'KeyE') this.callbacks.setSpin(1);
       if (e.code === 'Space') this.callbacks.onSpacePress();
@@ -78,6 +102,8 @@ export class InputController {
       if (e.code === 'KeyR') this.callbacks.resetMatch();
     });
 
+    window.addEventListener('blur', () => this.releaseControls());
+    window.addEventListener('pointercancel', () => this.releaseControls());
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
     });

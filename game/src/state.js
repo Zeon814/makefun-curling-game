@@ -1,13 +1,14 @@
 // Match state machine, deterministic PRNG, Free Guard Zone snapshots,
 // brush-trail tracking, and deterministic match-state fixtures for Pebble & Granite.
 
-import { MATCH_CONFIG, PHYSICS, SHEET, STONE, weightNormToSpeed } from './constants.js';
+import { MATCH_CONFIG, PHYSICS, pixelsToFeet, SHEET, STONE, weightNormToSpeed } from './constants.js';
 import {
   createStone,
   enforceHogLine,
   isAnyStoneMoving,
   stepCurlingPhysics,
   stoneSpeed,
+  updateSweep,
 } from './physics.js';
 import {
   captureFreeGuardIds,
@@ -24,7 +25,12 @@ export function createRng(seed = 20261231) {
   };
 }
 
-export function createMatchState({ totalEnds = MATCH_CONFIG.defaultEnds, vsAi = true, seed = 20261231 } = {}) {
+export function createMatchState({
+  totalEnds = MATCH_CONFIG.defaultEnds,
+  vsAi = true,
+  aiDifficulty = 'club',
+  seed = 20261231,
+} = {}) {
   const rng = createRng(seed);
   const firstHammer = 'red';
   const firstThrower = 'yellow';
@@ -33,6 +39,7 @@ export function createMatchState({ totalEnds = MATCH_CONFIG.defaultEnds, vsAi = 
     totalEnds,
     vsAi,
     aiTeam: 'yellow',
+    aiDifficulty,
     rng,
     currentEnd: 1,
     isExtraEnd: false,
@@ -59,14 +66,19 @@ export function createMatchState({ totalEnds = MATCH_CONFIG.defaultEnds, vsAi = 
     preShotSnapshot: null,
     protectedGuardIds: new Set(),
 
-    aimAngle: -0.068,
-    aimWeight: 0.43,
+    playerAim: { aimAngle: -0.079, aimWeight: 0.373, aimSpin: 1 },
+    aimAngle: -0.079,
+    aimWeight: 0.373,
     aimSpin: 1,
+    activePreset: null,
     sweepEnergy: 1,
     sweepIntensity: 0,
     activeTrail: null,
     sweepTrails: [],
     particles: [],
+    impacts: [],
+    wakes: {},
+    screenShake: { mag: 0, x: 0, y: 0 },
     callouts: [],
 
     aiThinking: false,
@@ -77,6 +89,7 @@ export function createMatchState({ totalEnds = MATCH_CONFIG.defaultEnds, vsAi = 
 }
 
 export function addCallout(state, text, x = SHEET.teeX - 90, y = SHEET.iceTop + 56, color = '#f4d386', duration = 1.6) {
+  state.callouts = state.callouts.filter(c => Math.abs(c.x - x) > 80 || Math.abs(c.y - y) > 32);
   state.callouts.push({ text, x, y, color, life: duration, maxLife: duration });
 }
 
@@ -89,12 +102,27 @@ export function emitIceParticles(state, x, y, count, color, speed = 55) {
       y,
       vx: Math.cos(a) * mag,
       vy: Math.sin(a) * mag,
-      radius: 1.4 + state.rng() * 2.2,
+      radius: 1.3 + state.rng() * 2.3,
       color,
-      life: 0.28 + state.rng() * 0.32,
-      maxLife: 0.6,
+      life: 0.28 + state.rng() * 0.34,
+      maxLife: 0.62,
     });
   }
+}
+
+export function addImpactEffect(state, x, y, intensity = 0.7, color = '#ffe599') {
+  const clamped = Math.max(0.2, Math.min(1, intensity));
+  state.impacts.push({
+    x,
+    y,
+    intensity: clamped,
+    color,
+    life: 0.38,
+    maxLife: 0.38,
+  });
+  state.screenShake.mag = Math.min(4.2, Math.max(state.screenShake.mag, clamped * 3.8));
+  emitIceParticles(state, x, y, Math.round(10 + clamped * 14), color, 65 + clamped * 95);
+  emitIceParticles(state, x, y, Math.round(6 + clamped * 8), '#e6faff', 45 + clamped * 55);
 }
 
 export function launchCurrentStone(state) {
@@ -110,6 +138,10 @@ export function launchCurrentStone(state) {
       ? captureFreeGuardIds(state.stones, oppTeam)
       : new Set();
 
+  if (state.vsAi && team !== state.aiTeam) {
+    const { aimAngle, aimWeight, aimSpin } = state;
+    state.playerAim = { aimAngle, aimWeight, aimSpin };
+  }
   const speed = weightNormToSpeed(state.aimWeight);
   const stone = createStone({
     id: state.nextStoneId++,
@@ -126,13 +158,15 @@ export function launchCurrentStone(state) {
   state.stonesLeft[team] -= 1;
   state.stonesThrownThisEnd += 1;
   state.phase = 'sliding';
+  state.activePreset = null;
   state.sweepEnergy = 1;
   state.sweepIntensity = 0;
   state.activeTrail = null;
+  state.wakes = {};
 
   // Age previous sweep trails slightly so the newest brush lane stands out cleanly.
   for (const trail of state.sweepTrails) {
-    trail.alpha *= 0.45;
+    trail.alpha *= 0.42;
   }
   state.sweepTrails = state.sweepTrails.filter((t) => t.alpha > 0.12);
 
@@ -143,11 +177,53 @@ export function updateTransientEffects(state, dt) {
   for (const p of state.particles) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= 0.94;
-    p.vy *= 0.94;
+    p.vx *= 0.93;
+    p.vy *= 0.93;
     p.life -= dt;
   }
   state.particles = state.particles.filter((p) => p.life > 0);
+
+  for (const imp of state.impacts) {
+    imp.life -= dt;
+  }
+  state.impacts = state.impacts.filter((imp) => imp.life > 0);
+
+  if (state.screenShake.mag > 0.05) {
+    state.screenShake.x = (state.rng() - 0.5) * 2 * state.screenShake.mag;
+    state.screenShake.y = (state.rng() - 0.5) * 2 * state.screenShake.mag;
+    state.screenShake.mag *= Math.pow(0.012, dt);
+  } else {
+    state.screenShake.mag = 0;
+    state.screenShake.x = 0;
+    state.screenShake.y = 0;
+  }
+
+  // Track short smooth ice wakes behind moving stones.
+  for (const s of state.stones) {
+    if (!s.inPlay) continue;
+    const spd = stoneSpeed(s);
+    if (spd > 32) {
+      let wake = state.wakes[s.id];
+      if (!wake) {
+        wake = [];
+        state.wakes[s.id] = wake;
+      }
+      const last = wake[wake.length - 1];
+      if (!last || Math.hypot(s.x - last.x, s.y - last.y) >= 7) {
+        wake.push({ x: s.x, y: s.y, alpha: Math.min(1, spd / 420) });
+        if (wake.length > 14) wake.shift();
+      }
+    }
+  }
+  for (const key of Object.keys(state.wakes)) {
+    const wake = state.wakes[key];
+    for (const pt of wake) {
+      pt.alpha -= dt * 1.45;
+    }
+    const kept = wake.filter((pt) => pt.alpha > 0.02);
+    if (kept.length > 0) state.wakes[key] = kept;
+    else delete state.wakes[key];
+  }
 
   for (const c of state.callouts) {
     c.y -= 10 * dt;
@@ -157,41 +233,30 @@ export function updateTransientEffects(state, dt) {
 }
 
 export function recordSweepStep(state, activeStone, isSweeping, dt) {
-  const canSweepZone =
-    activeStone &&
-    activeStone.inPlay &&
-    activeStone.x >= SHEET.nearHogX - 24 &&
-    activeStone.x <= SHEET.teeX + 36 &&
-    stoneSpeed(activeStone) > 22;
-
-  if (isSweeping && canSweepZone && state.sweepEnergy > 0.02) {
-    state.sweepIntensity = Math.min(1, state.sweepIntensity + dt * 9);
-    state.sweepEnergy = Math.max(0, state.sweepEnergy - PHYSICS.sweepDrainPerSec * dt);
-
+  if (updateSweep(state, activeStone, isSweeping, dt)) {
     if (!state.activeTrail) {
       state.activeTrail = { points: [], alpha: 1 };
       state.sweepTrails.push(state.activeTrail);
     }
     const pts = state.activeTrail.points;
     const last = pts[pts.length - 1];
-    if (!last || Math.hypot(activeStone.x - last.x, activeStone.y - last.y) >= 8) {
-      pts.push({ x: activeStone.x, y: activeStone.y });
+    if (!last || Math.hypot(activeStone.x - last.x, activeStone.y - last.y) >= 7) {
+      pts.push({ x: activeStone.x, y: activeStone.y, intensity: state.sweepIntensity });
     }
-    if (state.rng() < 0.72) {
+    if (state.rng() < 0.78) {
+      const spd = Math.max(1, stoneSpeed(activeStone));
+      const dx = activeStone.vx / spd;
+      const dy = activeStone.vy / spd;
       emitIceParticles(
         state,
-        activeStone.x + (activeStone.vx > 0 ? 18 : -18),
-        activeStone.y + (state.rng() - 0.5) * 20,
+        activeStone.x + dx * (STONE.radius + 14) + (state.rng() - 0.5) * 14,
+        activeStone.y + dy * (STONE.radius + 14) + (state.rng() - 0.5) * 24,
         2,
-        '#d9f8ff',
-        42,
+        state.rng() > 0.4 ? '#dcf9ff' : '#ffffff',
+        38,
       );
     }
   } else {
-    state.sweepIntensity = Math.max(0, state.sweepIntensity - dt * 10);
-    if (!isSweeping) {
-      state.sweepEnergy = Math.min(1, state.sweepEnergy + PHYSICS.sweepRechargePerSec * dt);
-    }
     if (state.sweepIntensity < 0.05) {
       state.activeTrail = null;
     }
@@ -200,14 +265,17 @@ export function recordSweepStep(state, activeStone, isSweeping, dt) {
 
 export function finishSlidingShot(state, audio) {
   const activeStone = state.stones.find((s) => s.id === state.activeStoneId);
-  let violatedFgz = false;
+  let warning = false;
 
   if (checkFreeGuardViolation(state.stones, state.protectedGuardIds)) {
-    violatedFgz = true;
+    warning = true;
     state.stones = state.preShotSnapshot.map((s) => ({ ...s }));
-    addCallout(state, 'FREE GUARD VIOLATION!', SHEET.farHogX + 95, SHEET.centerY - 75, '#ff8577', 2.0);
+    addCallout(state, 'FGZ FOUL · GUARDS RESTORED', SHEET.farHogX + 95, SHEET.centerY - 75, '#ff8577', 2.0);
+    if (audio && audio.playWarning) audio.playWarning();
   } else if (activeStone && enforceHogLine(activeStone)) {
+    warning = true;
     addCallout(state, 'HOGGED STONE REMOVED', SHEET.farHogX, SHEET.centerY - 80, '#ffb469', 1.7);
+    if (audio && audio.playWarning) audio.playWarning();
   }
 
   state.activeStoneId = null;
@@ -224,13 +292,19 @@ export function finishSlidingShot(state, audio) {
   // Alternate turns.
   state.currentTeam = state.currentTeam === 'red' ? 'yellow' : 'red';
   state.phase = 'aiming';
+  if (state.vsAi && state.currentTeam !== state.aiTeam && state.playerAim) {
+    Object.assign(state, state.playerAim);
+  }
 
-  if (!violatedFgz) {
-    const evalHouse = evaluateHouse(state.stones);
-    if (evalHouse.leader && evalHouse.points > 0) {
-      const name = evalHouse.leader === 'red' ? 'CRIMSON' : 'AMBER';
-      addCallout(state, `${name} LYING ${evalHouse.points}`, SHEET.teeX, SHEET.iceTop + 54, '#f4d386', 1.2);
-    }
+  state.sweepEnergy = 1;
+  if (!warning && activeStone) {
+    const removed = state.preShotSnapshot.filter(s => s.inPlay && s.team !== activeStone.team &&
+      state.stones.some(now => now.id === s.id && !now.inPlay)).length;
+    const onButton = activeStone.inPlay &&
+      Math.hypot(activeStone.x - SHEET.teeX, activeStone.y - SHEET.centerY) <= SHEET.buttonR;
+    const result = removed > 1 ? 'MULTIPLE TAKEOUT!' : removed ? 'TAKEOUT!' :
+      onButton ? 'ON THE BUTTON!' : !activeStone.inPlay ? 'OUT OF PLAY' : '';
+    if (result) addCallout(state, result, 405, SHEET.iceTop + 56, '#f4d386', 1.5);
   }
 }
 
@@ -255,7 +329,7 @@ export function concludeEnd(state, audio) {
   let detail;
   if (houseEval.points === 0) {
     title = 'BLANK END';
-    detail = `No stone counted inside the 12-foot ring. ${nextHammer === 'red' ? 'Crimson' : 'Amber'} retains the hammer.`;
+    detail = `No points scored. ${nextHammer === 'red' ? 'Crimson' : 'Amber'} retains the hammer.`;
   } else {
     const scorer = houseEval.leader === 'red' ? 'CRIMSON' : 'AMBER';
     const nextH = nextHammer === 'red' ? 'Crimson' : 'Amber';
@@ -264,7 +338,6 @@ export function concludeEnd(state, audio) {
   }
 
   if (tiedAfterRegulation) {
-    state.isExtraEnd = true;
     detail += ' Tied after regulation — Extra End required!';
   } else if (matchOver) {
     const winner = state.totals.red > state.totals.yellow ? 'CRIMSON WINS THE MATCH!' : 'AMBER WINS THE MATCH!';
@@ -272,11 +345,21 @@ export function concludeEnd(state, audio) {
     detail = `Final Score: Crimson ${state.totals.red} – Amber ${state.totals.yellow}.`;
   }
 
+  const closestFeet = Number.isFinite(houseEval.closestDist)
+    ? `${pixelsToFeet(houseEval.closestDist).toFixed(1)} ft`
+    : '—';
+
   state.lastEndSummary = {
     endNumber: state.currentEnd,
     kicker: matchOver ? 'FINAL RESULT' : `END ${state.currentEnd} COMPLETE`,
     title,
     detail,
+    scoringTeam: houseEval.leader,
+    pointsScored: houseEval.points,
+    endRed: redPts,
+    endYellow: yellowPts,
+    closestFeet,
+    nextHammer,
     matchOver,
   };
   state.phase = matchOver ? 'match-over' : 'end-summary';
@@ -284,11 +367,15 @@ export function concludeEnd(state, audio) {
 }
 
 export function startNextEnd(state) {
-  if (state.phase === 'match-over') return;
+  if (state.phase !== 'end-summary') return;
+  state.sweepEnergy = 1;
   state.currentEnd += 1;
+  state.isExtraEnd = state.currentEnd > state.totalEnds;
   state.stones = [];
   state.sweepTrails = [];
   state.particles = [];
+  state.impacts = [];
+  state.wakes = {};
   state.callouts = [];
   state.stonesLeft = {
     red: state.stonesPerTeam,
@@ -297,7 +384,9 @@ export function startNextEnd(state) {
   state.stonesThrownThisEnd = 0;
   // Team WITHOUT hammer throws first in curling.
   state.currentTeam = state.hammer === 'red' ? 'yellow' : 'red';
+  if (state.vsAi && state.currentTeam !== state.aiTeam) Object.assign(state, state.playerAim);
   state.phase = 'aiming';
+  state.activePreset = null;
   state.aiThinking = false;
   state.aiPlan = null;
   state.lastEndSummary = null;
@@ -316,6 +405,8 @@ export function applyDeterministicShotStage(state, shotName) {
   state.hammer = 'yellow';
   state.stones = [];
   state.sweepTrails = [];
+  state.impacts = [];
+  state.wakes = {};
 
   const place = (team, x, y, angle = 0) => {
     const s = createStone({ id: state.nextStoneId++, team, x, y, spin: 1 });
@@ -326,14 +417,15 @@ export function applyDeterministicShotStage(state, shotName) {
   };
 
   if (shotName === 'sweep') {
+    state.vsAi = false;
     // Hero action frame: live yellow hammer stone actively swept on a silky curl around a crimson guard toward the button!
     place('red', 754, 294, 0.7); // Center guard protecting the button
     place('red', 962, 268, 1.4); // Crimson shot rock biting the button
     place('yellow', 936, 332, -0.8); // Amber counter in 8-foot
     place('red', 1028, 304, 2.2); // Back crimson stone
     place('yellow', 1018, 224, 0.4); // Amber back-top counter
-    state.stonesLeft = { red: 3, yellow: 3 };
-    state.stonesThrownThisEnd = 6;
+    state.stonesLeft = { red: 3, yellow: 4 };
+    state.stonesThrownThisEnd = 5;
     state.currentTeam = 'yellow';
     state.aimAngle = -0.105;
     state.aimWeight = 0.44;
@@ -355,9 +447,9 @@ export function applyDeterministicShotStage(state, shotName) {
     // Tactical aiming frame: skip's broom & dual curl preview (natural vs swept) curving around guards onto the button!
     place('yellow', 746, 298, 0.3);
     place('red', 808, 332, -0.5);
-    place('yellow', 964, 276, 1.1); // Amber shot rock on button
-    place('red', 1002, 224, 2.0);
-    place('yellow', 1034, 318, -1.2);
+    place('yellow', 964, 282, 1.1); // Amber shot rock on button
+    place('red', 1052, 155, 2.0);
+    place('yellow', 1034, 320, -1.2);
     state.currentEnd = 3;
     state.endScores.red = [2, 0];
     state.endScores.yellow = [0, 1];
@@ -366,9 +458,7 @@ export function applyDeterministicShotStage(state, shotName) {
     state.currentTeam = 'red';
     state.stonesLeft = { red: 3, yellow: 2 };
     state.stonesThrownThisEnd = 7;
-    state.aimAngle = -0.118;
-    state.aimWeight = 0.45;
-    state.aimSpin = 1;
+    state.activePreset = 'draw';
     state.phase = 'aiming';
   } else if (shotName === 'takeout') {
     // High-speed take-out impact & granite collision scatter inside the house!
@@ -383,8 +473,8 @@ export function applyDeterministicShotStage(state, shotName) {
     state.totals = { red: 2, yellow: 2 };
     state.hammer = 'red';
     state.currentTeam = 'red';
-    state.stonesLeft = { red: 2, yellow: 2 };
-    state.stonesThrownThisEnd = 8;
+    state.stonesLeft = { red: 3, yellow: 2 };
+    state.stonesThrownThisEnd = 7;
     state.aimAngle = 0.022;
     state.aimWeight = 0.80;
     state.aimSpin = -1;
@@ -399,18 +489,19 @@ export function applyDeterministicShotStage(state, shotName) {
       });
       if (hits.length > 0 && impactTicks === 0) {
         impactTicks = 1;
-        emitIceParticles(state, hits[0].x, hits[0].y, 20, '#ffd97d', 125);
+        addImpactEffect(state, hits[0].x, hits[0].y, Math.max(0.75, hits[0].intensity), '#ffe082');
         addCallout(state, 'TAKE-OUT!', hits[0].x - 10, hits[0].y - 58, '#ffd154', 1.4);
       } else if (impactTicks > 0) {
         impactTicks++;
-        if (impactTicks >= 8) break;
+        if (impactTicks >= 6) break;
       }
       updateTransientEffects(state, PHYSICS.fixedDt);
     }
+    state.screenShake = { mag: 0, x: 0, y: 0 };
   } else if (shotName === 'end') {
     // End complete scoring dialog with crowded house clearly visible beside the card!
     place('red', 964, 274, 0.9);
-    place('red', 990, 248, -0.4);
+    place('red', 994, 248, -0.4);
     place('yellow', 926, 326, 1.5);
     place('yellow', 1038, 294, 2.0);
     place('red', 782, 260, 0.2);
@@ -419,7 +510,7 @@ export function applyDeterministicShotStage(state, shotName) {
     state.endScores.red = [1];
     state.endScores.yellow = [0];
     state.totals = { red: 1, yellow: 0 };
-    state.hammer = 'red';
+    state.hammer = 'yellow';
     state.stonesLeft = { red: 0, yellow: 0 };
     state.stonesThrownThisEnd = 12;
     concludeEnd(state, null);

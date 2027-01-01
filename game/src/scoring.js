@@ -42,20 +42,12 @@ export function evaluateHouse(stones) {
   }
 
   const leader = inHouse[0].stone.team;
-  const scoringStones = [];
-  let opponentClosest = Infinity;
-
-  for (const item of inHouse) {
-    if (item.stone.team === leader) {
-      scoringStones.push(item);
-    } else {
-      opponentClosest = item.dist;
-      break;
-    }
-  }
+  const opponentClosest = inHouse.find(item => item.stone.team !== leader)?.dist ?? Infinity;
+  // An equal measure scores for neither stone, regardless of delivery order.
+  const scoringStones = inHouse.filter(item => item.dist < opponentClosest - 1e-8);
 
   return {
-    leader,
+    leader: scoringStones.length ? leader : null,
     points: scoringStones.length,
     scoringStones,
     ordered: inHouse,
@@ -94,7 +86,7 @@ export function resolveNextHammer(currentHammer, scoringTeam, points) {
 
 export function formatHouseSummary(houseEval) {
   if (!houseEval.leader || houseEval.points === 0) {
-    return 'OPEN HOUSE';
+    return houseEval.ordered.length ? 'TIED MEASURE' : 'OPEN HOUSE';
   }
   const label = houseEval.leader === 'red' ? 'CRIMSON' : 'AMBER';
   return `${label} LYING ${houseEval.points}`;

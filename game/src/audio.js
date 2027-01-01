@@ -16,9 +16,16 @@ export class RinkAudio {
     if (!this.enabled) return;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-      this._initContinuousChannels();
+      try {
+        if (!AudioCtx) throw new Error('Audio unavailable');
+        this.ctx = new AudioCtx();
+        this._initContinuousChannels();
+      } catch {
+        this.ctx?.close?.()?.catch(() => {});
+        this.ctx = null;
+        this.enabled = false;
+        return;
+      }
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -27,6 +34,7 @@ export class RinkAudio {
 
   setEnabled(flag) {
     this.enabled = flag;
+    if (flag) this.unlock();
     if (!flag && this.rumbleGain && this.sweepGain && this.ctx) {
       const now = this.ctx.currentTime;
       this.rumbleGain.gain.setTargetAtTime(0, now, 0.04);
@@ -98,27 +106,115 @@ export class RinkAudio {
     this.sweepGain.gain.setTargetAtTime(sweepIntensity * 0.11 * pulse, now, 0.03);
   }
 
+  playRelease() {
+    if (!this.enabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+    filter.Q.value = 1.6;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.28);
+  }
+
+  playUiTick(pitch = 680) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 0.72, now + 0.035);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.04);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  playWarning() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [320, 240].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const start = now + idx * 0.11;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.09, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.15);
+    });
+  }
+
   playGraniteHit(intensity = 0.7) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const clamped = Math.max(0.15, Math.min(1, intensity));
 
-    // Crisp granite resonance (two slightly detuned high partials + short noise click).
-    const freqs = [1180, 1740];
-    for (const baseFreq of freqs) {
+    // 1. Crisp granite resonance (two slightly detuned high partials).
+    const freqs = [1160, 1790, 2420];
+    freqs.forEach((baseFreq, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = idx === 2 ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(baseFreq * (0.96 + Math.random() * 0.08), now);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.58, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.56, now + 0.085);
 
-      gain.gain.setValueAtTime(0.18 * clamped, now);
+      const amp = (idx === 2 ? 0.08 : 0.17) * clamped;
+      gain.gain.setValueAtTime(amp, now);
       gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
 
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.12);
+    });
+
+    // 2. Heavy granite body thump for high-weight takeouts.
+    const thump = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(165, now);
+    thump.frequency.exponentialRampToValueAtTime(58, now + 0.09);
+    thumpGain.gain.setValueAtTime(0.18 * clamped, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.1);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.ctx.destination);
+    thump.start(now);
+    thump.stop(now + 0.11);
+
+    // 3. Brief sharp filtered noise crack at point of contact.
+    if (this.noiseBuffer) {
+      const crackSrc = this.ctx.createBufferSource();
+      crackSrc.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'highpass';
+      bp.frequency.value = 1800;
+      const crackGain = this.ctx.createGain();
+      crackGain.gain.setValueAtTime(0.14 * clamped, now);
+      crackGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.04);
+      crackSrc.connect(bp);
+      bp.connect(crackGain);
+      crackGain.connect(this.ctx.destination);
+      crackSrc.start(now);
+      crackSrc.stop(now + 0.045);
     }
   }
 

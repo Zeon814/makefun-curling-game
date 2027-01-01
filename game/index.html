@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>Pebble &amp; Granite — Curling Club Sheet 4</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -97,10 +98,58 @@
           <p id="overlay-kicker" class="overlay-kicker">END 1 COMPLETE</p>
           <h2 id="overlay-title">CRIMSON SCORES 2</h2>
           <p id="overlay-detail" class="overlay-detail">Two stones closest to the button. Amber takes the hammer for End 2.</p>
+          <div id="overlay-stats" class="overlay-stats"></div>
           <div id="overlay-scores" class="overlay-scores"></div>
           <div class="overlay-actions">
             <button id="btn-overlay-primary" class="btn-primary" type="button">Next End [Enter]</button>
             <button id="btn-overlay-secondary" class="btn-ghost" type="button">New Match</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- First-Visit / On-Demand How-to-Play Overlay -->
+      <section id="howto-panel" class="howto-panel hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+        <div class="howto-card">
+          <div class="howto-header">
+            <div>
+              <p class="overlay-kicker">SHEET 4 · SKIP'S BRIEFING</p>
+              <h2 id="howto-title">HOW TO PLAY CURLING</h2>
+            </div>
+            <button id="btn-howto-close" class="howto-close" type="button" aria-label="Close guide">&times;</button>
+          </div>
+          <div class="howto-grid">
+            <div class="howto-step">
+              <span class="step-num">1</span>
+              <div>
+                <h3>Aim &amp; Curl Rotation</h3>
+                <p>Click or drag on the ice (or use <kbd>A</kbd>/<kbd>D</kbd>) to set the skip's broom. Use <kbd>Q</kbd> for out-turn (up) or <kbd>E</kbd> for in-turn (down). The blue line shows a full sweep.</p>
+              </div>
+            </div>
+            <div class="howto-step">
+              <span class="step-num">2</span>
+              <div>
+                <h3>Shot Presets &amp; Weight</h3>
+                <p>Tap <strong>Draw</strong>, <strong>Guard</strong>, <strong>Takeout</strong>, or <strong>Freeze</strong> (<kbd>1</kbd>–<kbd>4</kbd>) for a smart starting call, then fine-tune weight via the gauge, scroll wheel, or <kbd>W</kbd>/<kbd>S</kbd>.</p>
+              </div>
+            </div>
+            <div class="howto-step">
+              <span class="step-num">3</span>
+              <div>
+                <h3>Throw &amp; Sweep (Hurry Hard!)</h3>
+                <p>Press <kbd>Space</kbd> or click <strong>Throw Stone</strong>. While sliding, <strong>hold <kbd>Space</kbd> or Left-Click</strong> to sweep—melting frost extends glide and straightens the curl.</p>
+              </div>
+            </div>
+            <div class="howto-step">
+              <span class="step-num">4</span>
+              <div>
+                <h3>Scoring &amp; Free Guard Zone</h3>
+                <p>Only the team with the stone closest to the Button scores (1 pt per stone closer than the opponent's best). Opponent guards cannot be removed on the first 4 rocks.</p>
+              </div>
+            </div>
+          </div>
+          <div class="howto-footer">
+            <span class="howto-tip"><kbd>H</kbd> Guide &middot; <kbd>M</kbd> Sound &middot; <kbd>R</kbd> New match &middot; You play Crimson against AI</span>
+            <button id="btn-howto-start" class="btn-primary" type="button">Step Onto the Ice [Enter]</button>
           </div>
         </div>
       </section>
@@ -109,32 +158,44 @@
     <!-- Delivery & Sweeping Console -->
     <footer id="delivery-hud" class="delivery-hud">
       <div class="hud-group spin-group">
-        <span class="hud-label">CURL ROTATION (Q / E)</span>
+        <span class="hud-label">CURL TURN (Q / E)</span>
         <div class="spin-buttons">
-          <button id="btn-outturn" class="spin-btn" type="button" data-spin="-1">&#x21BA; OUT-TURN</button>
-          <button id="btn-inturn" class="spin-btn active" type="button" data-spin="1">IN-TURN &#x21BB;</button>
+          <button id="btn-outturn" class="spin-btn" type="button" data-spin="-1">
+            <span class="spin-main">&#x21BA; OUT-TURN</span>
+            <span class="spin-dir">Curls &#x2191;</span>
+          </button>
+          <button id="btn-inturn" class="spin-btn active" type="button" data-spin="1">
+            <span class="spin-main">IN-TURN &#x21BB;</span>
+            <span class="spin-dir">Curls &#x2193;</span>
+          </button>
         </div>
         <span id="aim-readout" class="hud-sub">Aim: Center Ice &middot; Drag or A/D</span>
       </div>
 
       <div class="hud-group weight-group">
-        <div class="weight-header">
-          <span class="hud-label">DELIVERY WEIGHT (W / S or Click Gauge)</span>
-          <strong id="weight-zone" class="weight-zone">TEE DRAW &middot; 58%</strong>
+        <div class="weight-top-row">
+          <div class="preset-strip" role="group" aria-label="Shot presets">
+            <span class="hud-label preset-lbl">CALL:</span>
+            <button class="preset-btn" type="button" data-preset="draw" title="Draw to the button [1]"><em>1</em> DRAW</button>
+            <button class="preset-btn" type="button" data-preset="guard" title="Set a protective guard [2]"><em>2</em> GUARD</button>
+            <button class="preset-btn" type="button" data-preset="takeout" title="Clear opponent's shot rock [3]"><em>3</em> TAKEOUT</button>
+            <button class="preset-btn" type="button" data-preset="freeze" title="Freeze in front of shot rock [4]"><em>4</em> FREEZE</button>
+          </div>
+          <strong id="weight-zone" class="weight-zone">TEE DRAW &middot; 43%</strong>
         </div>
-        <div id="weight-bar" class="weight-bar" role="slider" aria-label="Delivery weight" aria-valuemin="20" aria-valuemax="100" aria-valuenow="58" tabindex="0">
+        <div id="weight-bar" class="weight-bar" role="slider" aria-label="Delivery weight" aria-valuemin="10" aria-valuemax="100" aria-valuenow="43" tabindex="0">
           <div class="weight-zones">
             <span>GUARD</span>
-            <span>DRAW</span>
+            <span>TOP</span>
             <span>TEE</span>
             <span>BACK</span>
             <span>TAKE-OUT</span>
             <span>PEEL</span>
           </div>
-          <div id="weight-fill" class="weight-fill" style="width: 58%"></div>
-          <div id="weight-thumb" class="weight-thumb" style="left: 58%"></div>
+          <div id="weight-fill" class="weight-fill" style="width: 43%"></div>
+          <div id="weight-thumb" class="weight-thumb" style="left: 43%"></div>
         </div>
-        <span class="hud-sub">Mouse: aim on ice, click Throw &middot; Hold Space or Left-Click while sliding to sweep</span>
+        <span class="hud-sub">Drag ice to aim &middot; Wheel or W/S for weight &middot; Hold Space or Click while sliding to sweep</span>
       </div>
 
       <div class="hud-group action-group">
@@ -152,12 +213,16 @@
 
       <div class="hud-group utility-group">
         <div class="util-row">
-          <button id="btn-mode" class="util-btn" type="button" title="Toggle opponent">vs AI SKIP</button>
-          <button id="btn-ends" class="util-btn" type="button" title="Switch match length">4 ENDS</button>
+          <button id="btn-mode" class="util-btn" type="button" title="Toggle vs AI or 2P local">vs AI SKIP</button>
+          <button id="btn-diff" class="util-btn util-accent" type="button" title="Switch AI skip difficulty">AI: CLUB</button>
         </div>
         <div class="util-row">
-          <button id="btn-sound" class="util-btn" type="button" title="Toggle sound effects">SFX: ON</button>
-          <button id="btn-reset" class="util-btn" type="button" title="Restart match">NEW MATCH</button>
+          <button id="btn-ends" class="util-btn" type="button" title="Switch match length">4 ENDS</button>
+          <button id="btn-sound" class="util-btn" type="button" title="Toggle sound effects [M]">SFX: ON</button>
+        </div>
+        <div class="util-row">
+          <button id="btn-howto" class="util-btn" type="button" title="How to play [H]">? GUIDE</button>
+          <button id="btn-reset" class="util-btn" type="button" title="Restart match [R]">NEW MATCH</button>
         </div>
       </div>
     </footer>
