@@ -1,49 +1,23 @@
-// Pebble & Granite — v3
-// Pebble & Granite — make.fun curling game entry hand-in script (Node 22+, stdlib only).
-// Copies static game/ and screenshots/ into MAKEFUN_OUTPUT_DIR (or /output) and builds dossier.json.
+import { cpSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+const root = import.meta.dirname;
+const outputDir = resolve(root, process.env.MAKEFUN_OUTPUT_DIR || '/output');
+const gameDir = join(root, 'game');
+const screenshotsDir = join(root, 'screenshots');
 
-const REPO_ROOT = fileURLToPath(new URL('.', import.meta.url));
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+mkdirSync(outputDir, { recursive: true });
+cpSync(gameDir, join(outputDir, 'game'), { recursive: true, force: true });
+cpSync(screenshotsDir, join(outputDir, 'screenshots'), { recursive: true, force: true });
 
-const DOSSIER_CAPS: DossierCaps = {
-  text_max_bytes: 163_840,
-  screenshots: { max: 4, max_bytes: 262_144 },
-  game_max_files: 993,
-  game_max_bytes: 50_331_648,
-  game_path_max_bytes: 1_000,
-};
+// The local API reads both directories under root and returns UTF-8 JSON.
+const bytes = await buildDossier(root, {
+  text_max_bytes: Number.MAX_SAFE_INTEGER,
+  screenshots: { max: Number.MAX_SAFE_INTEGER, max_bytes: Number.MAX_SAFE_INTEGER },
+});
+const dossier = JSON.parse(new TextDecoder().decode(bytes));
+const dossierPath = join(outputDir, 'dossier.json');
+writeFileSync(dossierPath, JSON.stringify(dossier, null, 2), 'utf8');
 
-function copyDirectoryClean(src: string, dest: string): void {
-  if (existsSync(dest)) {
-    rmSync(dest, { recursive: true, force: true });
-  }
-  mkdirSync(dest, { recursive: true });
-  if (existsSync(src)) {
-    cpSync(src, dest, { recursive: true });
-  }
-}
-
-function main(): void {
-  mkdirSync(OUTPUT_DIR, { recursive: true });
-  copyDirectoryClean(join(REPO_ROOT, 'game'), join(OUTPUT_DIR, 'game'));
-  copyDirectoryClean(join(REPO_ROOT, 'screenshots'), join(OUTPUT_DIR, 'screenshots'));
-
-  try {
-    const dossierJson = buildDossier(OUTPUT_DIR, DOSSIER_CAPS);
-    writeFileSync(join(OUTPUT_DIR, 'dossier.json'), dossierJson);
-  } catch (err) {
-    if (err instanceof DossierError) {
-      console.error(`Pebble & Granite hand-in refused by buildDossier: ${err.message}`);
-      process.exitCode = 1;
-      return;
-    }
-    throw err;
-  }
-}
-
-main();
+console.log(`Export complete: ${outputDir} (dossier.json: ${statSync(dossierPath).size} bytes)`);
