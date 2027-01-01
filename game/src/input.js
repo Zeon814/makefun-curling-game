@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Unified keyboard and mouse input controller for Pebble & Granite.
 // Supports mouse aiming on ice, weight slider dragging, spin toggle, and hold-to-sweep.
 

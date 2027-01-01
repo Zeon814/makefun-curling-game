@@ -1,3 +1,4 @@
+// v3
 // Main entry point for Pebble & Granite: fixed-timestep simulation loop,
 // AI skip execution (Club / Pro), Shot-Type Presets, How-to-Play guide,
 // club scoreboard & HUD binding, and URL ?shot staging.

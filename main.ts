@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Pebble & Granite — make.fun curling game entry hand-in script (Node 22+, stdlib only).
 // Copies static game/ and screenshots/ into MAKEFUN_OUTPUT_DIR (or /output) and builds dossier.json.
 

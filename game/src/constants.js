@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Rink geometry, curling physics parameters, and team palette for Pebble & Granite.
 
 export const SHEET = {

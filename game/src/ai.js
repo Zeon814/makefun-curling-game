@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Tactical AI Skip (Club & Pro difficulty) and player Shot-Type Preset solver:
 // Evaluates house geometry, Free Guard Zone, and hammer status to solve draws,
 // guards, hit-and-roll take-outs, and freezes with live curling kinematics.

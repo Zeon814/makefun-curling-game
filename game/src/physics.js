@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Curling stone kinematics: pebbled-ice drag, speed-dependent curl, sweeping effects,
 // elastic stone-to-stone collisions, hog/back/sidebar rules, and trajectory preview.
 

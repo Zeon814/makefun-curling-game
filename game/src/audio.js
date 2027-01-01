@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Procedural Web Audio sound engine for Pebble & Granite (zero external audio files).
 // Synthesizes granite-on-pebbled-ice rumble, broom bristle swish, granite collision clacks, and chimes.
 

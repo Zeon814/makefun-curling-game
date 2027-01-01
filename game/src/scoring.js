@@ -1,3 +1,4 @@
+// Pebble & Granite — v3
 // Curling scoring rules: button distance, biting-ring check, Free Guard Zone (FGZ),
 // hammer ownership transfer, and extra-end tiebreaker resolution.
 
